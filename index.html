@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c0c0e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="卒パチ">
+<meta name="robots" content="noindex, nofollow">
+<title>卒パチ</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="mobile/app.css">
+</head>
+<body>
+<div id="app" aria-live="polite"></div>
+<div id="fx" class="fx" hidden></div>
+<svg id="gauge" hidden aria-hidden="true"><path class="trk" data-side="l"/><path class="trk" data-side="r"/><path class="tick" data-side="l" pathLength="100"/><path class="tick" data-side="r" pathLength="100"/><path class="bar" data-side="l" pathLength="100"/><path class="bar" data-side="r" pathLength="100"/></svg>
+<div id="edge" aria-hidden="true"></div>
+<div id="toast" role="status"></div>
+<script type="module" src="mobile/app.js"></script>
+</body>
+</html>
