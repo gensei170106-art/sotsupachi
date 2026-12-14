@@ -24,9 +24,14 @@ export const SOS_REASONS = Object.freeze({
  * @param {Array} events 保存済みのイベント（順不同でよい）
  * @param {Date} now
  */
-export function buildState(events, now = new Date()) {
+/**
+ * opts.testFreeUntil: テスト用にチケットなしで回せる最後の日（YYYY-MM-DD）。スマホ版だけが渡す。
+ * その日までに回した分は data.test が付き、期間が終わると、出た景品・天井の数え方・図鑑から外れる。
+ */
+export function buildState(events, now = new Date(), { testFreeUntil = null } = {}) {
   const sorted = sortEvents(events);
   const today = localDate(now);
+  const testFree = testFreeUntil && compareDate(today, testFreeUntil) <= 0 ? { until: testFreeUntil } : null;
 
   // 設定: キーごとに後勝ち
   const patch = {};
@@ -49,13 +54,13 @@ export function buildState(events, now = new Date()) {
   });
   const activeSos = [...sessions].reverse().find((x) => !x.outcome) ?? null;
 
-  const draws = sorted.filter((e) => e.type === 'draw');
+  const draws = sorted.filter((e) => e.type === 'draw' && (testFree || !e.data.test));
   const spends = sorted.filter((e) => e.type === 'reward_spend');
   const locks = sorted.filter((e) => e.type === 'lock').map((e) => ({ date: e.date, payday: e.data.payday, items: e.data.items }));
   const rewardSpent = spends.reduce((a, e) => a + e.data.amount, 0);
 
   const lastAt = sorted.length ? sorted.at(-1).at : null;
-  const base = { now: now.toISOString(), today, lastAt, settings, initialized, checkins, sessions, activeSos, draws, spends, locks };
+  const base = { now: now.toISOString(), today, lastAt, settings, initialized, checkins, sessions, activeSos, draws, spends, locks, testFree };
   if (!initialized) return { ...base, daily: dailyAvoided(settings) };
 
   const stats = computeStats(checkins, today, settings.startDate);
@@ -225,9 +230,10 @@ export function cmdDraw(state, { rng = Math.random, machine = 'gem', count = 1 }
   if (!m) throw new RangeError(`台が見つかりません: ${machine}`);
   if (count !== 1 && count !== MULTI) throw new RangeError(`回す回数は 1 か ${MULTI} です`);
   const sos = state.activeSos;
-  const free = !!sos && state.tickets.sosFreeLeft > 0 && count === 1 && m.cost === 1;
+  const test = !!state.testFree; // テスト期間はチケットを使わない
+  const free = !test && !!sos && state.tickets.sosFreeLeft > 0 && count === 1 && m.cost === 1;
   const cost = m.cost * count;
-  if (!free && state.tickets.balance < cost) {
+  if (!test && !free && state.tickets.balance < cost) {
     throw new RangeError(state.tickets.balance <= 0
       ? 'チケットがありません。チェックインか SOS を耐えるともらえます'
       : `チケットが足りません（${cost}枚いる・残り${state.tickets.balance}枚）`);
@@ -236,7 +242,7 @@ export function cmdDraw(state, { rng = Math.random, machine = 'gem', count = 1 }
   const g = rollGacha({ machineId: m.id, count, params: p, rng, pity: state.pity.count });
   const ids = [...g.collectionIds, ...(preNotice ? [preNotice.collectionId] : [])];
   const data = {
-    free, sosId: free ? sos.id : null, machine: m.id, count, cost: free ? 0 : cost,
+    free, sosId: free ? sos.id : null, machine: m.id, count, cost: free || test ? 0 : cost, ...(test ? { test: true } : {}),
     results: g.results, rush: g.rush.map(({ prize, rarity }) => ({ prize, rarity })),
     final: g.effect.stepColor, collectionIds: ids,
   };

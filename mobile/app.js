@@ -34,7 +34,7 @@ const rankOf = (r) => C.RARITIES.indexOf(r);
 // ── 保存と状態 ──────────────────────────────────────
 
 async function refresh() {
-  state = C.buildState(await store.all(), now());
+  state = C.buildState(await store.all(), now(), { testFreeUntil: TEST_FREE_UNTIL });
   render();
 }
 
@@ -125,6 +125,11 @@ function bigYen(n) {
 }
 
 /** いま回す台と回数。SOS の画面では1枚の台の1回（無料枠）にする */
+// テスト用: この日まではチケットなしで回せる（本人の指定 2026-12-14）。期間が終わると、その間に出た景品は外れる。
+// やめるときは null にする。
+const TEST_FREE_UNTIL = '2026-12-21';
+const testNote = () => (state.testFree ? `テスト中・チケット不要（${state.testFree.until.slice(5).replace('-', '/')}まで）` : '');
+
 function drawArgs() {
   if (ui.sos && state.activeSos) return { machine: M().cost === 1 ? ui.machine : 'gem', count: 1 };
   return { machine: ui.machine, count: ui.count };
@@ -134,14 +139,15 @@ function drawArgs() {
 function drawCost() {
   const { machine, count } = drawArgs();
   const m = C.machineOf(machine);
-  const free = !!state.activeSos && state.tickets.sosFreeLeft > 0 && count === 1 && m.cost === 1;
-  return { free, cost: free ? 0 : m.cost * count, m, count };
+  const test = !!state.testFree;
+  const free = !test && !!state.activeSos && state.tickets.sosFreeLeft > 0 && count === 1 && m.cost === 1;
+  return { test, free, cost: free || test ? 0 : m.cost * count, m, count };
 }
 
 function canDraw() {
   if (!P().lottery) return false;
   const c = drawCost();
-  return c.free || state.tickets.balance >= c.cost;
+  return c.test || c.free || state.tickets.balance >= c.cost;
 }
 
 function launcher() {
@@ -155,7 +161,7 @@ function launcher() {
       <div class="lever" data-lever><div class="lever-body"><div class="scale">${scale}</div><div class="slot"><div class="trail"></div><div class="handle"><i></i><i></i><i></i></div></div></div><span class="cap">LEVER ↓</span></div>
       <div class="hold" data-orb><div class="pad"><div class="fill"></div><div class="grad"></div><span>HOLD<small>3 SEC</small></span></div><span class="cap">押し込む</span></div>
     </div>
-    <p class="launch-note">${esc(c.m.name)} ・ ${c.count === 1 ? '1回' : `${c.count}連`} ・ ${c.free ? `無料（あと${state.tickets.sosFreeLeft}回）` : `${c.cost}枚使う`} ・ 残り ${state.tickets.balance}枚${canDraw() ? '' : ' ・ 足りない'}</p>`;
+    <p class="launch-note">${esc(c.m.name)} ・ ${c.count === 1 ? '1回' : `${c.count}連`} ・ ${c.test ? testNote() : c.free ? `無料（あと${state.tickets.sosFreeLeft}回）` : `${c.cost}枚使う`} ・ 残り ${state.tickets.balance}枚${canDraw() ? '' : ' ・ 足りない'}</p>`;
 }
 
 const TRIGGER_LINE = {
@@ -287,7 +293,7 @@ function gachaScreen() {
   const left = s.pity.tenjo - s.pity.count;
   const seg = (n, label, sub) => `<button class="${ui.count === n ? 'on' : ''}" data-act="count" data-v="${n}"><b>${label}</b><small>${sub}</small></button>`;
   return `<main class="screen gacha-screen" style="--mc:${m.color}">
-    ${topbar('ガチャ', `チケット ${s.tickets.balance}枚`)}
+    ${topbar('ガチャ', state.testFree ? testNote() : `チケット ${s.tickets.balance}枚`)}
     <div class="machines">${machines}</div>
     <p class="mc-blurb">${esc(m.blurb)}</p>
     <div class="rates">${rates}</div>
