@@ -48,20 +48,23 @@ export function rewardBpsAt(date, s) {
 
 // 演出パラメータ。段階ごとに [段階の始め, 段階の終わり] を持ち、間は線形に補間する。
 // buildUpMs は「操作から結果表示まで」の溜めの長さ。Stage1・2 は必ず 2〜4秒の範囲に収める。
+// rareRate は予告（保留変化・群予告・暗転）の出やすさ。reachScale はリーチの長さの倍率。
+// rushRate は RUSH（SSR 以上のあとの追加抽選）が続く確率、gaseRate はハズレでもリーチがかかる確率。
 const EFFECT_TABLE = {
   1: [
-    { hapticIntensity: 1.0, soundVolume: 1.0, buildUpMin: 3000, buildUpMax: 4000, blackoutMs: 600, rareRate: 0.15, preNoticeRate: 0.10, revivalRate: 0.12 },
-    { hapticIntensity: 0.8, soundVolume: 0.85, buildUpMin: 2500, buildUpMax: 3500, blackoutMs: 500, rareRate: 0.12, preNoticeRate: 0.08, revivalRate: 0.09 },
+    { hapticIntensity: 1.0, soundVolume: 1.0, buildUpMin: 3000, buildUpMax: 4000, blackoutMs: 600, rareRate: 0.15, preNoticeRate: 0.10, revivalRate: 0.12, reachScale: 1.0, rushRate: 0.65, gaseRate: 0.25 },
+    { hapticIntensity: 0.8, soundVolume: 0.85, buildUpMin: 2500, buildUpMax: 3500, blackoutMs: 500, rareRate: 0.12, preNoticeRate: 0.08, revivalRate: 0.09, reachScale: 0.9, rushRate: 0.6, gaseRate: 0.2 },
   ],
   2: [
-    { hapticIntensity: 0.65, soundVolume: 0.65, buildUpMin: 2000, buildUpMax: 3000, blackoutMs: 400, rareRate: 0.08, preNoticeRate: 0.05, revivalRate: 0.06 },
-    { hapticIntensity: 0.5, soundVolume: 0.5, buildUpMin: 2000, buildUpMax: 2500, blackoutMs: 300, rareRate: 0.05, preNoticeRate: 0.03, revivalRate: 0.04 },
+    { hapticIntensity: 0.65, soundVolume: 0.65, buildUpMin: 2000, buildUpMax: 3000, blackoutMs: 400, rareRate: 0.08, preNoticeRate: 0.05, revivalRate: 0.06, reachScale: 0.75, rushRate: 0.45, gaseRate: 0.15 },
+    { hapticIntensity: 0.5, soundVolume: 0.5, buildUpMin: 2000, buildUpMax: 2500, blackoutMs: 300, rareRate: 0.05, preNoticeRate: 0.03, revivalRate: 0.04, reachScale: 0.6, rushRate: 0.35, gaseRate: 0.1 },
   ],
   3: [
-    { hapticIntensity: 0.3, soundVolume: 0.3, buildUpMin: 0, buildUpMax: 0, blackoutMs: 0, rareRate: 0, preNoticeRate: 0, revivalRate: 0 },
-    { hapticIntensity: 0.15, soundVolume: 0.2, buildUpMin: 0, buildUpMax: 0, blackoutMs: 0, rareRate: 0, preNoticeRate: 0, revivalRate: 0 },
+    { hapticIntensity: 0.3, soundVolume: 0.3, buildUpMin: 0, buildUpMax: 0, blackoutMs: 0, rareRate: 0, preNoticeRate: 0, revivalRate: 0, reachScale: 0, rushRate: 0, gaseRate: 0 },
+    { hapticIntensity: 0.15, soundVolume: 0.2, buildUpMin: 0, buildUpMax: 0, blackoutMs: 0, rareRate: 0, preNoticeRate: 0, revivalRate: 0, reachScale: 0, rushRate: 0, gaseRate: 0 },
   ],
 };
+const RUSH_MAX = { 1: 8, 2: 4, 3: 0 };
 
 // checkin: 行かなかった日のチェックインでもらえるチケット / sosHeld: SOS を耐えきったとき
 // sosFree: SOS の冷却中にチケットなしで回せるミニ抽選の回数（ガス抜き用）
@@ -78,7 +81,8 @@ const round = (x, n) => Math.round(x * 10 ** n) / 10 ** n;
  * その日の演出パラメータ（TaperingStage パラメータ）。UI はこの値だけを見て演出を組む。
  * @returns {{stage:number, week:number, mode:'full'|'reduced'|'simple', lottery:boolean,
  *   hapticIntensity:number, soundVolume:number, buildUpMs:[number,number], blackoutMs:number,
- *   rareRate:number, preNoticeRate:number, revivalRate:number, longPressMs:number,
+ *   rareRate:number, preNoticeRate:number, revivalRate:number, reachScale:number, rushRate:number, rushMax:number,
+ *   gaseRate:number, longPressMs:number,
  *   tickets:{checkin:number, sosHeld:number, sosFree:number}, rewardBps:number}}
  */
 export function effectParamsAt(date, s) {
@@ -97,6 +101,10 @@ export function effectParamsAt(date, s) {
     rareRate: round(v('rareRate'), 3),
     preNoticeRate: round(v('preNoticeRate'), 3),
     revivalRate: round(v('revivalRate'), 3),
+    reachScale: round(v('reachScale'), 2),
+    rushRate: round(v('rushRate'), 3),
+    rushMax: RUSH_MAX[stage],
+    gaseRate: round(v('gaseRate'), 3),
     longPressMs: 3000,
     tickets: { ...TICKETS[stage] },
     rewardBps: rewardBpsAt(date, s),

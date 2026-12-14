@@ -8,6 +8,7 @@ export * from './savings.js';
 export * from './stats.js';
 export * from './triggers.js';
 export * from './effects.js';
+export * from './gacha.js';
 export * from './haptics.js';
 export * from './events.js';
 export * from './service.js';

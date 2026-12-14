@@ -26,8 +26,10 @@ const mmss = (sec) => `${String(Math.floor(sec / 60)).padStart(2, '0')}<span cla
 
 let store;
 let state;
-const ui = { tab: 'home', sheet: null, sos: false, busy: false, ...(BOOT?.ui ?? {}) };
+const ui = { tab: 'home', sheet: null, sos: false, busy: false, machine: 'gem', count: 1, dexTab: 'item', ...(BOOT?.ui ?? {}) };
 const P = () => state.params;
+const M = () => C.machineOf(ui.machine);
+const rankOf = (r) => C.RARITIES.indexOf(r);
 
 // ── 保存と状態 ──────────────────────────────────────
 
@@ -62,28 +64,55 @@ function toast(msg, error = false) {
 const sosMark = (size = 28, fill = 'currentColor', ink = '#0c0c0e') =>
   `<svg class="sosmark" width="${size}" height="${size}" viewBox="0 0 32 32" aria-hidden="true"><path d="M10.6 1.5h10.8l9.1 9.1v10.8l-9.1 9.1H10.6l-9.1-9.1V10.6z" fill="${fill}"/><rect x="14.4" y="7.5" width="3.2" height="11.5" rx="1.4" fill="${ink}"/><rect x="14.4" y="21.4" width="3.2" height="3.2" rx="1.4" fill="${ink}"/></svg>`;
 
-const RARITY_FILL = { N: '#5a5a60', R: '#ff3b30', SR: '#f2b33d', SSR: 'url(#prism)' };
-/** 図鑑バッジ（六角形のエンブレム） */
-function emblem(rarity, size = 64, locked = false) {
+const RARITY_FILL = { N: '#5a5a60', R: '#ff3b30', SR: '#f2b33d', SSR: 'url(#prism)', UR: 'url(#gold)' };
+const RARITY_FX = { N: 'blue', R: 'green', SR: 'red', SSR: 'rainbow', UR: 'gold' };
+// グラデーションの定義は1回だけ置く（同じ id を何度も書かない）
+const EMBLEM_DEFS = `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="prism" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#ff2d2d"/><stop offset=".2" stop-color="#ff2d2d"/><stop offset=".2" stop-color="#ffd21f"/><stop offset=".4" stop-color="#ffd21f"/>
+    <stop offset=".4" stop-color="#19e07a"/><stop offset=".6" stop-color="#19e07a"/><stop offset=".6" stop-color="#2f7bff"/><stop offset=".8" stop-color="#2f7bff"/>
+    <stop offset=".8" stop-color="#b44bff"/><stop offset="1" stop-color="#b44bff"/></linearGradient>
+  <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#fff6c2"/><stop offset=".35" stop-color="#ffd34d"/><stop offset=".5" stop-color="#a86b00"/><stop offset=".7" stop-color="#ffe27a"/><stop offset="1" stop-color="#8a5200"/></linearGradient>
+  <linearGradient id="aurora" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3dffb0"/><stop offset=".5" stop-color="#4c7dff"/><stop offset="1" stop-color="#d36bff"/></linearGradient>
+</defs></svg>`;
+/** 図鑑バッジ（六角形のエンブレム）。glyph はまんなかの一文字 */
+function emblem(rarity, size = 64, locked = false, glyph = '') {
   const f = locked ? '#1c1c1f' : RARITY_FILL[rarity];
+  const ink = rarity === 'N' ? '#f3f2ee' : '#0c0c0e';
   return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true">
-    <defs><linearGradient id="prism" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#ff2d2d"/><stop offset=".2" stop-color="#ff2d2d"/><stop offset=".2" stop-color="#ffd21f"/><stop offset=".4" stop-color="#ffd21f"/>
-      <stop offset=".4" stop-color="#19e07a"/><stop offset=".6" stop-color="#19e07a"/><stop offset=".6" stop-color="#2f7bff"/><stop offset=".8" stop-color="#2f7bff"/>
-      <stop offset=".8" stop-color="#b44bff"/><stop offset="1" stop-color="#b44bff"/></linearGradient></defs>
     <path d="M32 3l25 14.5v29L32 61 7 46.5v-29z" fill="${f}"/>
     <path d="M32 3l25 14.5L32 32z" fill="#ffffff" opacity="${locked ? 0.03 : 0.28}"/>
     <path d="M7 46.5L32 32v29z" fill="#000" opacity="0.28"/>
-    <path d="M32 14l15 8.7v17.4L32 48.8 17 40.1V22.7z" fill="none" stroke="${locked ? '#2a2a2f' : '#0c0c0e'}" stroke-width="2.5"/>
-    ${locked ? '<text x="32" y="38" text-anchor="middle" font-size="16" font-weight="800" fill="#3a3a40" font-family="monospace">?</text>' : ''}
+    <path d="M32 14l15 8.7v17.4L32 48.8 17 40.1V22.7z" fill="${locked || !glyph ? 'none' : '#0c0c0e33'}" stroke="${locked ? '#2a2a2f' : '#0c0c0e'}" stroke-width="2.5"/>
+    ${locked ? '<text x="32" y="38" text-anchor="middle" font-size="16" font-weight="800" fill="#3a3a40" font-family="monospace">?</text>'
+      : glyph ? `<text x="32" y="39.5" text-anchor="middle" font-size="19" font-weight="900" fill="${ink}">${esc(glyph)}</text>` : ''}
   </svg>`;
+}
+
+/** テーマ色の見本（丸ではなく、斜めに切った札） */
+function swatch(color, size = 40) {
+  const fill = color === 'rainbow' ? 'url(#prism)' : color === 'aurora' ? 'url(#aurora)' : color;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true">
+    <path d="M8 0H40V32L32 40H0V8z" fill="${fill}"/><path d="M8 0H40L0 40V8z" fill="#fff" opacity=".18"/></svg>`;
+}
+
+/** 装備中のテーマ色を画面に反映する */
+function applyTheme() {
+  const id = state?.equipped?.theme;
+  const color = id ? C.prizeOf(id)?.color : null;
+  const root = document.documentElement;
+  root.classList.toggle('theme-rainbow', color === 'rainbow');
+  root.classList.toggle('theme-aurora', color === 'aurora');
+  if (color && color.startsWith('#')) root.style.setProperty('--acc', color);
+  else root.style.removeProperty('--acc');
 }
 
 // ── 部品 ────────────────────────────────────────────
 
 function tabs() {
   const t = (id, label) => `<button data-act="tab" data-tab="${id}" class="${ui.tab === id ? 'on' : ''}">${label}</button>`;
-  return `<nav class="tabs">${t('home', 'ホーム')}${t('log', '記録')}${t('dex', '図鑑')}${t('set', '設定')}</nav>`;
+  return `<nav class="tabs">${t('home', 'ホーム')}${t('log', '記録')}${t('gacha', 'ガチャ')}${t('dex', '図鑑')}${t('set', '設定')}</nav>`;
 }
 
 function topbar(title, sub, withSos = true) {
@@ -95,14 +124,29 @@ function bigYen(n) {
   return `<div class="big num ${n < 0 ? 'neg' : ''}">${n < 0 ? '−' : ''}<span class="cur">¥</span>${Math.abs(n).toLocaleString('ja-JP')}</div>`;
 }
 
+/** いま回す台と回数。SOS の画面では1枚の台の1回（無料枠）にする */
+function drawArgs() {
+  if (ui.sos && state.activeSos) return { machine: M().cost === 1 ? ui.machine : 'gem', count: 1 };
+  return { machine: ui.machine, count: ui.count };
+}
+
+/** いまの台と回数で回すと、無料枠を使うか。何枚いるか */
+function drawCost() {
+  const { machine, count } = drawArgs();
+  const m = C.machineOf(machine);
+  const free = !!state.activeSos && state.tickets.sosFreeLeft > 0 && count === 1 && m.cost === 1;
+  return { free, cost: free ? 0 : m.cost * count, m, count };
+}
+
 function canDraw() {
-  const p = P();
-  return p.lottery && (state.tickets.balance > 0 || (state.activeSos && state.tickets.sosFreeLeft > 0));
+  if (!P().lottery) return false;
+  const c = drawCost();
+  return c.free || state.tickets.balance >= c.cost;
 }
 
 function launcher() {
-  if (!P().lottery) return '<p class="lead">卒業期。演出はもう回さない。チェックインの通知だけが届く。</p>';
-  const free = state.activeSos ? state.tickets.sosFreeLeft : 0;
+  if (!P().lottery) return '<p class="lead">卒業期。ガチャはもう回さない。チェックインの通知だけが届く。</p>';
+  const c = drawCost();
   const scale = Array.from({ length: 11 }, (_, i) => {
     const y = 6 + (i / 10) * 172;
     return `<i class="${i % 5 === 0 ? 'm' : ''}" style="top:${y}px"></i>${i % 5 === 0 ? `<b style="top:${y}px">${i * 10}</b>` : ''}`;
@@ -111,7 +155,7 @@ function launcher() {
       <div class="lever" data-lever><div class="lever-body"><div class="scale">${scale}</div><div class="slot"><div class="trail"></div><div class="handle"><i></i><i></i><i></i></div></div></div><span class="cap">LEVER ↓</span></div>
       <div class="hold" data-orb><div class="pad"><div class="fill"></div><div class="grad"></div><span>HOLD<small>3 SEC</small></span></div><span class="cap">押し込む</span></div>
     </div>
-    <p class="launch-note">${free ? `無料 あと${free}回 ・ ` : ''}チケット ${state.tickets.balance}枚${canDraw() ? '' : ' ・ 今は回せない'}</p>`;
+    <p class="launch-note">${esc(c.m.name)} ・ ${c.count === 1 ? '1回' : `${c.count}連`} ・ ${c.free ? `無料（あと${state.tickets.sosFreeLeft}回）` : `${c.cost}枚使う`} ・ 残り ${state.tickets.balance}枚${canDraw() ? '' : ' ・ 足りない'}</p>`;
 }
 
 const TRIGGER_LINE = {
@@ -162,12 +206,15 @@ function home() {
       ? `<div class="done"><span class="check">✓</span><div><b>今日は守った</b><span class="num">+${yen(todayRec.daily ?? s.daily)}</span></div></div>`
       : `<div class="done"><span class="check" style="background:#3a3a40;color:var(--text)">・</span><div><b>今日の記録は残した</b><span style="color:var(--sub)">0日には戻らない</span></div></div>`;
   const rows = [];
-  if (P().lottery) rows.push(`<button class="rowi" data-act="play"><span class="k">チケット</span><span class="v num">${s.tickets.balance}枚</span><span class="chev">›</span></button>`);
+  if (P().lottery) rows.push(`<button class="rowi" data-act="play"><span class="k">チケット</span><span class="v num">${s.tickets.balance}枚<span style="color:var(--dim);font-weight:500"> ・ ガチャへ</span></span><span class="chev">›</span></button>`);
+  rows.push(`<button class="rowi" data-act="tab" data-tab="dex"><span class="k">図鑑</span><span class="v num">${s.prizes.owned} / ${s.prizes.total}</span><span class="chev">›</span></button>`);
   rows.push(`<div class="rowi"><span class="k">累計で守った</span><span class="v num" style="color:var(--pos)">${yen(v.protectedTotal)}</span></div>`);
   rows.push(`<div class="rowi"><span class="k">連続</span><span class="v num">${st.currentStreak}日<span style="color:var(--dim);font-weight:500"> ／ 最長 ${st.bestStreak}日</span></span></div>`);
   rows.push(`<button class="rowi" data-act="reward"><span class="k">ご褒美を使った</span><span class="v" style="color:var(--sub);font-weight:500">記録する</span><span class="chev">›</span></button>`);
+  const title = s.equipped.title ? C.prizeOf(s.equipped.title) : null;
   return `<main class="screen">
     ${topbar('卒パチ', dot(s.today), false)}
+    ${title ? `<div class="title-line r-${title.rarity}"><span>称号</span><b>${esc(title.name)}</b></div>` : ''}
     <section>
       <div class="eyebrow"><span>仮想貯蓄</span><span class="num">目標 ${yen(v.goal)}</span></div>
       ${bigYen(v.savings)}
@@ -223,12 +270,64 @@ function logScreen() {
   </main>`;
 }
 
+const pctLabel = (bps) => `${Math.round(bps) / 100}%`;
+
+function gachaScreen() {
+  const s = state, m = M();
+  if (!P().lottery) {
+    return `<main class="screen">${topbar('ガチャ', '閉店')}<p class="lead">卒業期。ガチャは閉じた。集めた景品は図鑑に残っている。</p></main>`;
+  }
+  const machines = C.MACHINES.map((x) => {
+    const b = s.prizes.byMachine[x.id];
+    return `<button class="mc ${x.id === m.id ? 'on' : ''}" data-act="machine" data-id="${x.id}" style="--mc:${x.color}">
+      <span class="mc-reel">${[x.reel[5], x.reel[6], x.reel[5]].map((g) => `<i>${g}</i>`).join('')}</span>
+      <b>${esc(x.name)}</b><span class="mc-sub num">${x.cost}枚 ・ ${b.owned}/${b.total}</span></button>`;
+  }).join('');
+  const rates = C.RARITIES.filter((r) => m.rates[r] > 0).map((r) => `<div><span class="rr r-${r}">${r}</span><b class="num">${pctLabel(m.rates[r])}</b></div>`).join('');
+  const left = s.pity.tenjo - s.pity.count;
+  const seg = (n, label, sub) => `<button class="${ui.count === n ? 'on' : ''}" data-act="count" data-v="${n}"><b>${label}</b><small>${sub}</small></button>`;
+  return `<main class="screen gacha-screen" style="--mc:${m.color}">
+    ${topbar('ガチャ', `チケット ${s.tickets.balance}枚`)}
+    <div class="machines">${machines}</div>
+    <p class="mc-blurb">${esc(m.blurb)}</p>
+    <div class="rates">${rates}</div>
+    <div class="tenjo"><div class="t"><span>天井</span><span class="num">あと <b>${left}</b> 回で SSR 以上</span></div><div class="bar"><i style="width:${(s.pity.count / s.pity.tenjo) * 100}%"></i></div></div>
+    <div class="count-seg">${seg(1, '1回', `${m.cost}枚`)}${seg(C.MULTI, `${C.MULTI}連`, `${m.cost * C.MULTI}枚 ・ SR以上1つ確定`)}</div>
+    ${launcher()}
+    <p class="lead" style="font-size:12px;margin-top:16px">景品は図鑑のアイテム・称号・テーマ色だけ。お金は動かない。SSR 以上が出ると RUSH に入る。</p>
+  </main>`;
+}
+
 function dexScreen() {
-  const c = state.collection;
+  const s = state, c = s.collection, pz = s.prizes;
+  const tab = (id, label, n) => `<button class="${ui.dexTab === id ? 'on' : ''}" data-act="dextab" data-v="${id}">${label}<small class="num">${n}</small></button>`;
+  const card = (i) => `<div class="it ${i.rarity} ${i.owned ? '' : 'lock'}"><span class="rar">${i.rarity}</span>${emblem(i.rarity, 50, !i.owned, i.glyph)}
+    <span class="nm">${i.owned ? esc(i.name) : '？？？'}</span>${i.count > 1 ? `<span class="cnt num">×${i.count}</span>` : ''}</div>`;
+  let body = '';
+  if (ui.dexTab === 'item') {
+    body = C.MACHINES.map((m) => {
+      const list = pz.items.filter((i) => i.kind === 'item' && i.series === m.id);
+      return `<h4 style="--mc:${m.color}"><i class="mcdot"></i>${esc(m.name)}<span class="num">${list.filter((i) => i.owned).length} / ${list.length}</span></h4><div class="dex">${list.map(card).join('')}</div>`;
+    }).join('');
+  } else if (ui.dexTab === 'title') {
+    body = `<div class="group">${pz.items.filter((i) => i.kind === 'title').map((i) => {
+      const on = s.equipped.title === i.id;
+      return `<div class="srow ttl ${i.owned ? '' : 'lock'}"><span class="rr r-${i.rarity}">${i.rarity}</span><span>${i.owned ? esc(i.name) : '？？？'}</span>
+        ${i.owned ? `<button class="eq ${on ? 'on' : ''}" data-act="equip" data-kind="title" data-id="${on ? '' : i.id}">${on ? '付けている' : '付ける'}</button>` : ''}</div>`;
+    }).join('')}</div>`;
+  } else if (ui.dexTab === 'theme') {
+    body = `<div class="themes">${pz.items.filter((i) => i.kind === 'theme').map((i) => {
+      const on = s.equipped.theme === i.id;
+      return `<div class="th ${i.owned ? '' : 'lock'}">${i.owned ? swatch(i.color, 44) : swatch('#1c1c1f', 44)}<span class="rr r-${i.rarity}">${i.rarity}</span><b>${i.owned ? esc(i.name) : '？？？'}</b>
+        ${i.owned ? `<button class="eq ${on ? 'on' : ''}" data-act="equip" data-kind="theme" data-id="${on ? '' : i.id}">${on ? '使っている' : '使う'}</button>` : ''}</div>`;
+    }).join('')}</div>`;
+  } else {
+    body = `<p class="lead">これまでに見た演出。</p><div class="dex">${c.items.map((i) => `<div class="it ${i.rarity} ${i.seen ? '' : 'lock'}"><span class="rar">${i.rarity}</span>${emblem(i.rarity, 50, !i.seen)}<span class="nm">${i.seen ? esc(i.name) : '未発見'}</span></div>`).join('')}</div>`;
+  }
   return `<main class="screen">
-    ${topbar('図鑑', `${c.seen} / ${c.total}`)}
-    <p class="lead">変わるのは演出だけ。もらえるものは同じ。</p>
-    <div class="dex">${c.items.map((i) => `<div class="it ${i.rarity} ${i.seen ? '' : 'lock'}"><span class="rar">${i.rarity}</span>${emblem(i.rarity, 58, !i.seen)}<span class="nm">${i.seen ? esc(i.name) : '未発見'}</span></div>`).join('')}</div>
+    ${topbar('図鑑', `景品 ${pz.owned} / ${pz.total}`)}
+    <div class="dex-tabs">${tab('item', 'アイテム', `${pz.byKind.item.owned}/${pz.byKind.item.total}`)}${tab('title', '称号', `${pz.byKind.title.owned}/${pz.byKind.title.total}`)}${tab('theme', 'テーマ色', `${pz.byKind.theme.owned}/${pz.byKind.theme.total}`)}${tab('fx', '演出', `${c.seen}/${c.total}`)}</div>
+    ${body}
   </main>`;
 }
 
@@ -258,7 +357,8 @@ function setScreen() {
     <h4>データ</h4><div class="group">
       <button class="rowi" data-act="export-json"><span>バックアップを書き出す</span><span class="chev" style="margin-left:auto">›</span></button>
       <button class="rowi" data-act="export-csv"><span>CSV で書き出す</span><span class="chev" style="margin-left:auto">›</span></button>
-      <button class="rowi" data-act="import"><span>バックアップを取り込む</span><span class="chev" style="margin-left:auto">›</span></button></div>
+      <button class="rowi" data-act="import"><span>バックアップを取り込む</span><span class="chev" style="margin-left:auto">›</span></button>
+      <button class="rowi danger" data-act="reset"><span>データを初期化</span><span class="chev" style="margin-left:auto">›</span></button></div>
     <p class="lead" style="font-size:12px;margin-top:12px">端末の中では暗号化している。書き出したファイルは暗号化されない。</p>
     <input type="file" id="s-file" accept="application/json,.json" hidden>
   </main>`;
@@ -298,8 +398,19 @@ function sheetHtml() {
       <div class="f"><span class="lbl">使った額</span><div class="yen-big"><span>¥</span><input id="r-amount" inputmode="numeric" placeholder="0" aria-label="使った額"></div></div>
       <div class="f"><span class="lbl">何に</span><input id="r-memo" class="inp" maxlength="40" placeholder="焼肉"></div>
       <button class="btn-white" data-act="reward-save">記録する</button>`;
-  } else if (sh.kind === 'play') {
-    body = `<h2>回す</h2><p class="lead">チケット1枚。レバーを下まで引くか、3秒押し込む。</p>${launcher()}`;
+  } else if (sh.kind === 'reset') {
+    const n = state.checkins.length;
+    body = `<h2>データを初期化する</h2>
+      <p class="lead">この端末の記録をすべて消して、最初の画面に戻る。元には戻せない。</p>
+      <ul class="wipe-list">
+        <li><span>チェックイン</span><b class="num">${n}日分</b></li>
+        <li><span>仮想貯蓄</span><b class="num">${yen(state.savings.savings)}</b></li>
+        <li><span>チケット・景品</span><b class="num">${state.tickets.balance}枚 ・ ${state.prizes.owned}種類</b></li>
+        <li><span>SOS ・ 設定 ・ やめる理由</span><b>すべて</b></li>
+      </ul>
+      <button class="btn-plain" data-act="export-json">先にバックアップを書き出す</button>
+      <button class="btn-danger ${sh.armed ? 'armed' : ''}" data-act="reset-go">${sh.armed ? 'もう一度押すと消える' : 'すべて消す'}</button>
+      <button class="link" style="display:block;margin:10px auto 0" data-act="veil-close">やめる</button>`;
   } else if (sh.kind === 'went') {
     body = `<h2>0日には戻らない。</h2><p class="lead">${state.stats.successDays}日分の勝ちはそのまま残る。使った額だけ引く。</p>
       <div class="f"><span class="lbl">使った額</span><div class="yen-big"><span>¥</span><input id="w-loss" inputmode="numeric" placeholder="0" aria-label="使った額"></div></div>
@@ -340,11 +451,12 @@ function sosScreen() {
 }
 
 function render() {
+  applyTheme();
   if (!state.initialized) {
     $app.innerHTML = onboarding();
     return;
   }
-  const main = { home, log: logScreen, dex: dexScreen, set: setScreen }[ui.tab]();
+  const main = ({ home, log: logScreen, gacha: gachaScreen, dex: dexScreen, set: setScreen }[ui.tab] ?? home)();
   $app.innerHTML = main + tabs() + (ui.sos && state.activeSos ? sosScreen() : '') + sheetHtml();
 }
 
@@ -370,70 +482,171 @@ function setGauge(x) {
   $gauge.classList.toggle('critical', x >= 0.92);
 }
 
-// ── 演出 ────────────────────────────────────────────
+// ── 演出（ガチャ） ──────────────────────────────────────
+// ステップは core（gacha.js の buildEffect）が決める。ここは見た目・音・振動だけ。
+// gFrame(g, i) は i 番目のステップを「止めた絵」で描く（スクリーンショットにも使う）。再生は playGacha。
 
 const LADDER = ['BLUE', 'GREEN', 'RED', 'RAINBOW'];
-const COUNT = [27, 58, 86, 100];
 const LEVEL_MSG = ['', 'チャンス', '大チャンス', '虹'];
-const pad3 = (n) => String(n).padStart(3, '0');
+const REACH_HEAT = { normal: 0.3, super: 0.55, sp: 0.8, premium: 1 };
+const HOLD_LEVEL = { blue: 0, green: 1, red: 2, gold: 3, rainbow: 4 };
+let fxRun = null; // 再生中なら { skip: boolean }
 
-function fxBody(color, level, count, msg) {
+/** 待つ（スキップされたらすぐ戻る） */
+const fxWait = (ms) => new Promise((resolve) => {
+  const t0 = performance.now();
+  const loop = () => (fxRun?.skip || performance.now() - t0 >= ms ? resolve() : setTimeout(loop, 25));
+  loop();
+});
+
+function reel(m, glyph, mode) {
+  if (mode === 'spin') return `<div class="reel spin"><div class="strip">${[...m.reel, ...m.reel].map((x) => `<b>${x}</b>`).join('')}</div></div>`;
+  return `<div class="reel ${mode}"><div class="strip"><b data-g>${glyph === null ? '' : m.reel[glyph]}</b></div></div>`;
+}
+
+function groupHtml(m) {
+  return `<div class="g-group">${Array.from({ length: 16 }, (_, i) => `<i style="--y:${8 + ((i * 37) % 84)}%;--d:${(i * 0.07).toFixed(2)}s;--s:${0.7 + ((i * 13) % 6) / 10}">${m.reel[i % 4]}</i>`).join('')}</div>`;
+}
+
+function cutinHtml(color) {
+  return `<div class="g-cutin c-${color}"><div class="band"><b>${C.CUTIN_TEXT[color]}</b></div></div>`;
+}
+
+function holdsHtml(color) {
+  return `<div class="g-holds">${[0, 1, 2].map(() => '<i></i>').join('')}<i class="cur ${color ? `h-${color}` : ''}"></i></div>`;
+}
+
+/** 画面の骨組み。reels は [左, 中, 右] それぞれ {g, mode} */
+function gShell(g, { cls = '', color = 'blue', level = 0, banner = '', bannerCls = '', reels, sub = '', extra = '', hold = null, ladder = true }) {
+  const m = C.machineOf(g.machine);
   return `<div class="fx-lines"></div><div class="fx-frame"></div>
-    <div class="fx-body">
-      <div class="fx-ladder">${LADDER.map((l, i) => `<span class="${i <= level ? 'on' : ''} ${i === level ? 'cur' : ''}">${l}</span>`).join('')}</div>
-      <div class="fx-k">期待度</div>
-      <div class="fx-count num" data-count>${pad3(count)}</div>
-      <div class="fx-msg">${msg}</div>
-    </div>`;
+    <div class="g-head"><span class="g-mname">${esc(m.name)}</span>${ladder ? `<div class="fx-ladder">${LADDER.map((l, i) => `<span class="${i <= level ? 'on' : ''} ${i === level ? 'cur' : ''}">${l}</span>`).join('')}</div>` : ''}</div>
+    <div class="g-stage">
+      <div class="g-banner ${bannerCls}">${banner}</div>
+      <div class="g-reels">${reels.map((r) => reel(m, r.g, r.mode)).join('')}</div>
+      <div class="g-sub">${sub}</div>
+    </div>
+    ${holdsHtml(hold)}${extra}
+    ${fxRun ? '<button class="g-skip" data-act="fx-skip">SKIP</button>' : ''}`;
 }
 
-/** 演出の1コマ（i 番目のステップ）を描く。animate なら数値を前の値から数え上げる */
-function fxFrame(effect, i, animate = false) {
-  const s = effect.steps[i];
-  const prev = effect.steps[i - 1];
-  const color = s.color ?? effect.steps.slice(0, i).reverse().find((x) => x.color)?.color ?? 'blue';
-  const level = C.COLORS.indexOf(color);
-  const revived = s.kind === 'color' && (prev?.kind === 'silence' || (prev?.kind === 'blackout' && effect.steps[i - 2]?.kind === 'silence'));
-  if (s.kind === 'blackout') {
-    $fx.className = 'fx blackout';
-    $fx.innerHTML = `<div class="fx-void"><i class="dot"></i><svg viewBox="0 0 260 60"><polyline points="0,30 70,30 82,30 90,12 98,48 106,30 118,30 126,22 132,30 260,30"/></svg></div>`;
-    return { color, level, revived };
-  }
-  const cls = { color: '', fake_end: 'fake', silence: 'silence' }[s.kind];
-  $fx.className = `fx c-${color} ${cls} ${revived ? 'revive' : ''}`;
-  const msg = s.kind === 'fake_end' ? '……止まった？' : s.kind === 'silence' ? '' : revived ? '復活' : LEVEL_MSG[level];
-  const target = COUNT[level];
-  const from = animate && s.kind === 'color' ? (level ? COUNT[level - 1] : 0) : target;
-  $fx.innerHTML = fxBody(color, level, from, msg);
-  if (animate && s.kind === 'color') {
-    const el = $fx.querySelector('[data-count]');
-    const t0 = performance.now(), dur = Math.min(s.ms * 0.8, 1200);
-    const tick = () => {
-      const x = Math.min(1, (performance.now() - t0) / dur);
-      el.textContent = pad3(Math.round(from + (target - from) * (1 - (1 - x) ** 3)));
-      if (x < 1) requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  }
-  return { color, level, revived };
+function setFx(g, cls, color, html) {
+  const m = C.machineOf(g.machine);
+  $fx.className = `fx gacha c-${color} ${cls}`;
+  $fx.style.setProperty('--mc', m.color);
+  $fx.innerHTML = html;
 }
 
-function fxResult(effect, newIds = []) {
-  if (effect.mode === 'simple') {
-    $fx.className = 'fx c-green';
-    $fx.innerHTML = `<div class="fx-result"><h2 class="metal">今日も守った</h2><p>${esc(effect.reward.message)}</p><button class="btn-white" data-act="fx-close">閉じる</button></div>`;
-    return;
+/** i 番目のステップを描く。opts.cutin=false ならカットインを出さない（再生中に後から出す） */
+function gFrame(g, i, opts = {}) {
+  const e = g.effect, s = e.steps[i];
+  const ladderColor = [...e.steps.slice(0, i + 1)].reverse().find((x) => x.kind === 'spin')?.color ?? 'blue';
+  const level = C.COLORS.indexOf(ladderColor);
+  const hold = e.steps.find((x) => x.kind === 'hold')?.color ?? null;
+  const shownHold = i >= e.steps.findIndex((x) => x.kind === 'hold') && hold ? hold : null;
+  const stop = e.steps.find((x) => x.kind === 'stop');
+  const L = { g: stop.reels[0], mode: 'stopped' }, R = { g: stop.reels[2], mode: 'stopped' };
+  const spin3 = [{ mode: 'spin' }, { mode: 'spin' }, { mode: 'spin' }];
+  const base = { color: ladderColor, level, hold: shownHold };
+  let o;
+  switch (s.kind) {
+    case 'hold':
+      o = { ...base, cls: 'step-hold', reels: [{ g: 0, mode: 'idle' }, { g: 1, mode: 'idle' }, { g: 2, mode: 'idle' }], banner: '保留変化', bannerCls: 'small', hold: s.color, sub: '' };
+      break;
+    case 'spin':
+      o = { ...base, cls: `step-spin ${s.group ? 'grouped' : ''}`, color: s.color, level: C.COLORS.indexOf(s.color), reels: spin3, sub: LEVEL_MSG[C.COLORS.indexOf(s.color)], extra: s.group ? groupHtml(C.machineOf(g.machine)) : '' };
+      break;
+    case 'next':
+      o = { ...base, cls: 'step-next', reels: spin3, banner: `NEXT<small>×${s.n}</small>`, bannerCls: 'next' };
+      break;
+    case 'stop':
+      o = { ...base, cls: `step-stop ${s.tenpai ? 'tenpai' : ''}`, reels: [L, { mode: 'spin' }, R], banner: s.tenpai ? 'リーチ' : '', bannerCls: 'reach-normal' };
+      break;
+    case 'reach': {
+      const showCut = s.cutin && opts.cutin !== false;
+      o = {
+        ...base, cls: `step-reach reach-${s.type}`, color: s.cutin && showCut ? s.cutin : s.type === 'premium' ? 'rainbow' : ladderColor,
+        reels: [L, { g: s.glyph, mode: 'slow' }, R], banner: C.REACH_LABEL[s.type], bannerCls: `reach-${s.type}`,
+        sub: `<div class="heat"><span>期待度</span><div class="hb"><i style="width:${REACH_HEAT[s.type] * 100}%"></i></div></div>`,
+        extra: showCut ? cutinHtml(s.cutin) : '',
+      };
+      break;
+    }
+    case 'fake_end':
+      o = { ...base, cls: 'step-fake fake', reels: s.reels.map((x) => ({ g: x, mode: 'stopped' })), sub: '……止まった？', ladder: false };
+      break;
+    case 'silence':
+      o = { ...base, cls: 'step-silence silence', reels: [L, { g: null, mode: 'stopped' }, R], ladder: false };
+      break;
+    case 'blackout':
+      setFx(g, 'blackout', 'red', `<div class="fx-void"><i class="dot"></i><svg viewBox="0 0 260 60"><polyline points="0,30 70,30 82,30 90,12 98,48 106,30 118,30 126,22 132,30 260,30"/></svg></div>`);
+      return s;
+    case 'revive':
+      o = { ...base, cls: 'step-revive revive', color: RARITY_FX[e.rarity], reels: [L, { mode: 'spin' }, R], banner: '復活', bannerCls: 'revive' };
+      break;
+    case 'freeze':
+      o = { ...base, cls: 'step-freeze freeze', reels: [L, { g: null, mode: 'frozen' }, R], ladder: false,
+        extra: '<svg class="crack" viewBox="0 0 100 100" preserveAspectRatio="none"><polyline points="52,0 47,22 58,35 44,52 55,68 41,100"/><polyline points="47,22 30,30 18,26"/><polyline points="44,52 70,58 86,74"/><polyline points="55,68 62,84"/></svg>' };
+      break;
+    default: { // end
+      const rc = RARITY_FX[s.rarity];
+      o = s.win
+        ? { ...base, cls: `step-end win r-${s.rarity}`, color: rc, reels: s.reels.map((x) => ({ g: x, mode: 'stopped hit' })), banner: C.RARITY_LABEL[s.rarity], bannerCls: `metal r-${s.rarity}`, sub: s.rarity }
+        : { ...base, cls: 'step-end lose', reels: s.reels.map((x) => ({ g: x, mode: 'stopped' })), sub: 'ハズレ ・ でも景品は1つ', ladder: false };
+    }
   }
-  const color = effect.final;
-  const rarity = C.COLLECTION.find((c) => c.id === `final_${color}`).rarity;
-  $fx.className = `fx c-${color}`;
-  $fx.innerHTML = `<div class="fx-lines"></div><div class="fx-slash s1"></div><div class="fx-slash s2"></div>
+  setFx(g, o.cls, o.color, gShell(g, o));
+  return s;
+}
+
+/** RUSH の k 回目（1から） */
+function gRush(g, k) {
+  const r = g.rush[k - 1], p = C.prizeOf(r.prize), m = C.machineOf(g.machine);
+  const glyphs = [r.glyph, r.glyph, r.glyph];
+  setFx(g, `rush r-${r.rarity}`, RARITY_FX[r.rarity], `<div class="fx-lines"></div><div class="fx-frame"></div>
+    <div class="rush-head"><span>RUSH</span><b class="num">${k}<small>連</small></b></div>
+    <div class="g-stage"><div class="g-reels">${glyphs.map((x) => reel(m, x, 'stopped hit')).join('')}</div>
+      <div class="rush-prize"><span class="rr r-${r.rarity}">${r.rarity}</span>${esc(p.name)}</div></div>
+    <div class="rush-meter">${Array.from({ length: P().rushMax || 8 }, (_, i) => `<i class="${i < k ? 'on' : ''}"></i>`).join('')}</div>
+    ${fxRun ? '<button class="g-skip" data-act="fx-skip">SKIP</button>' : ''}`);
+}
+
+/** 結果の画面 */
+function gResult(g, newIds = []) {
+  const all = [...g.results.map((r) => ({ ...r, rush: false })), ...g.rush.map((r) => ({ ...r, rush: true }))];
+  const best = g.results[g.featured];
+  const bp = C.prizeOf(best.prize);
+  const isNew = (id) => newIds.includes(id);
+  const count = (id) => state.prizes.items.find((i) => i.id === id)?.count ?? 1;
+  // NEW は最初に出た1つだけに付ける
+  const firstSeen = new Set([best.prize]);
+  const others = all.filter((_, i) => i !== g.featured).sort((a, b) => rankOf(b.rarity) - rankOf(a.rarity)).map((r) => {
+    const fresh = isNew(r.prize) && !firstSeen.has(r.prize);
+    firstSeen.add(r.prize);
+    return { ...r, fresh };
+  });
+  const tile = (r) => { const p = C.prizeOf(r.prize); return `<div class="tile r-${r.rarity}">${emblem(r.rarity, 40, false, p.glyph)}<span class="nm">${esc(p.name)}</span>
+    <span class="tg">${r.rush ? 'RUSH' : ''}${r.fresh ? ' NEW' : ''}</span></div>`; };
+  // 付け替えのボタンは、新しく出た称号とテーマ色の一番良いものだけ
+  const bestNew = (kind) => [...new Set(all.map((r) => r.prize))].map(C.prizeOf).filter((p) => p.kind === kind && isNew(p.id))
+    .sort((a, b) => rankOf(b.rarity) - rankOf(a.rarity))[0];
+  const equipable = [bestNew('theme'), bestNew('title')].filter(Boolean);
+  const again = canDraw();
+  const c = drawCost();
+  setFx(g, `result r-${best.rarity}`, RARITY_FX[best.rarity], `<div class="fx-lines"></div><div class="fx-slash s1"></div><div class="fx-slash s2"></div>
     <div class="fx-result">
-      <div class="medal">${emblem(rarity, 84)}<div><span class="rar">${rarity}</span><b>${C.COLOR_LABEL[color]}まで昇格</b><small>${newIds.length ? `図鑑 NEW ×${newIds.length}` : '図鑑に記録済み'}</small></div></div>
-      <h2 class="metal">${effect.revival ? '復活 ' : ''}${C.COLOR_LABEL[color]}確定</h2>
-      <p>${esc(effect.reward.message)}</p>
-      <button class="btn-white" data-act="fx-close">閉じる</button>
-    </div>`;
+      ${g.rush.length ? `<div class="rush-total">RUSH <b class="num">${g.rush.length}</b>連</div>` : ''}
+      <h2 class="metal">${best.rarity === 'N' ? '今日の1個' : C.RARITY_LABEL[best.rarity]}</h2>
+      <div class="medal">${emblem(best.rarity, 84, false, bp.glyph)}<div><span class="rar">${best.rarity} ・ ${C.KIND_LABEL[bp.kind]}${best.tenjo ? ' ・ 天井' : ''}</span><b>${esc(bp.name)}</b>
+        <small>${isNew(bp.id) ? 'NEW' : `×${count(bp.id)} 持っている`}</small><em>${esc(bp.desc)}</em></div></div>
+      ${others.length ? `<div class="tiles">${others.map(tile).join('')}</div>` : ''}
+      ${equipable.map((p) => `<button class="btn-plain eqbtn" data-act="equip" data-kind="${p.kind}" data-id="${p.id}">${p.kind === 'title' ? '称号' : 'テーマ色'}「${esc(p.name)}」を${p.kind === 'title' ? '付ける' : '使う'}</button>`).join('')}
+      <p>${esc(C.REWARD.message)}</p>
+      <div class="res-actions">
+        ${again ? `<button class="btn-plain" data-act="fx-again">もう1回<small>${c.free ? '無料' : `${c.cost}枚`}</small></button>` : ''}
+        <button class="btn-white" data-act="fx-close">閉じる</button>
+      </div>
+    </div>`);
 }
 
 function edgeFlash() {
@@ -442,42 +655,108 @@ function edgeFlash() {
   $edge.classList.add('flash');
 }
 
-async function playFx(effect, preNotice, newIds) {
+/** 中リールをだんだん遅く回して target で止める（リーチ） */
+async function slowSpin(g, target, ms) {
+  const m = C.machineOf(g.machine), n = m.reel.length, p = P();
+  const el = $fx.querySelector('.reel.slow [data-g]');
+  if (!el) return;
+  const k = 10 + Math.round(ms / 500);
+  const a = 60, sq = (k * (k - 1) * (2 * k - 1)) / 6;
+  const b = Math.max(0, (ms * 0.82 - a * k) / sq);
+  for (let i = 0; i < k; i++) {
+    if (fxRun?.skip) return;
+    el.textContent = m.reel[(((target - (k - 1 - i)) % n) + n) % n];
+    el.parentElement.parentElement.classList.remove('tk'); void el.offsetWidth; el.parentElement.parentElement.classList.add('tk');
+    fb.sound('tick', p.soundVolume * (0.5 + 0.5 * i / k));
+    if (i > k - 5) fb.haptic('click', p.hapticIntensity * (0.5 + 0.5 * i / k));
+    await fxWait(a + b * i * i);
+  }
+}
+
+async function playStep(g, i) {
+  const e = g.effect, s = e.steps[i], p = P(), v = p.soundVolume, h = p.hapticIntensity;
+  if (s.kind === 'reach') {
+    gFrame(g, i, { cutin: false });
+    fb.sound('reach', v);
+    fb.haptic('charge', h, { totalMs: Math.min(s.ms, 3000) });
+    const cutAt = s.cutin ? s.ms * 0.4 : Infinity;
+    const slow = slowSpin(g, s.glyph, s.ms);
+    if (s.cutin) {
+      await fxWait(cutAt);
+      if (!fxRun?.skip) {
+        $fx.classList.remove('c-blue', 'c-green', 'c-red', 'c-rainbow', 'c-gold');
+        $fx.classList.add(`c-${s.cutin}`);
+        $fx.insertAdjacentHTML('beforeend', cutinHtml(s.cutin));
+        fb.sound('cutin', v, HOLD_LEVEL[s.cutin]);
+        fb.haptic('heartbeat', h);
+      }
+    }
+    await slow;
+    await fxWait(s.ms * 0.18);
+    return;
+  }
+  gFrame(g, i);
+  switch (s.kind) {
+    case 'hold': fb.sound('hold', v, HOLD_LEVEL[s.color]); fb.haptic('click', h); break;
+    case 'spin': fb.sound('spin', v, s.ms); fb.sound('step', v, C.COLORS.indexOf(s.color)); fb.haptic(C.COLORS.indexOf(s.color) >= 2 ? 'heartbeat' : 'click', h); if (s.group) fb.sound('group', v); break;
+    case 'next': fb.sound('next', v, s.n); fb.haptic('click', h); break;
+    case 'stop': fb.sound('stop', v); fb.haptic('click', h); if (s.tenpai) setTimeout(() => fb.sound('tenpai', v), 120); break;
+    case 'fake_end': fb.sound('stop', v); fb.stop(); break;
+    case 'silence': case 'blackout': fb.stop(); break;
+    case 'revive': fb.sound('revival', v); fb.haptic('heartbeat', h); break;
+    case 'freeze': fb.stop(); break;
+    default:
+      if (s.win) { fb.sound('win', v, rankOf(s.rarity)); fb.haptic('heartbeat', h); }
+      else { fb.sound('stop', v); fb.sound('lose', v); }
+  }
+  if (s.kind === 'freeze') {
+    await fxWait(s.ms * 0.7);
+    $fx.classList.add('cracked');
+    fb.sound('crack', v);
+    fb.haptic('heartbeat', h);
+    await fxWait(s.ms * 0.3);
+    return;
+  }
+  await fxWait(s.ms);
+}
+
+async function playGacha(g, preNotice, newIds) {
   const p = P();
+  fxRun = { skip: false };
   $fx.hidden = false;
   if (preNotice) {
     if (preNotice.kind === 'flash') edgeFlash();
     fb.sound('preNotice', p.soundVolume);
     fb.haptic('click', p.hapticIntensity);
-    await sleep(700);
+    await fxWait(700);
   }
-  if (effect.mode !== 'simple') {
-    for (let i = 0; i < effect.steps.length; i++) {
-      const s = effect.steps[i];
-      const f = fxFrame(effect, i, true);
-      if (s.kind === 'color') {
-        fb.sound(f.revived ? 'revival' : 'step', p.soundVolume, f.level);
-        fb.haptic(s.haptic, p.hapticIntensity, { totalMs: s.ms });
-      } else {
-        fb.stop();
-      }
-      await sleep(s.ms);
+  for (let i = 0; i < g.effect.steps.length && !fxRun.skip; i++) await playStep(g, i);
+  if (g.rush.length && !fxRun.skip) {
+    await fxWait(600);
+    for (let k = 1; k <= g.rush.length && !fxRun.skip; k++) {
+      gRush(g, k);
+      fb.sound('rush', p.soundVolume, k);
+      fb.haptic(rankOf(g.rush[k - 1].rarity) >= 3 ? 'heartbeat' : 'click', p.hapticIntensity);
+      await fxWait(rankOf(g.rush[k - 1].rarity) >= 3 ? 1500 : 1000);
     }
   }
-  fxResult(effect, newIds);
-  fb.sound(['red', 'rainbow'].includes(effect.final) ? 'fanfare' : 'done', p.soundVolume);
-  fb.haptic('heartbeat', p.hapticIntensity);
+  fxRun = null;
+  gResult(g, newIds);
+  const r = g.results[g.featured].rarity;
+  fb.sound(rankOf(r) >= 2 ? 'fanfare' : 'done', p.soundVolume);
 }
 
 async function startDraw() {
   if (ui.busy) return;
   ui.busy = true;
   setGauge(0);
-  const seenBefore = new Set(state.collection.items.filter((i) => i.seen).map((i) => i.id));
-  const r = await exec(C.cmdDraw, { rng });
+  const ownedBefore = new Set(state.prizes.items.filter((i) => i.owned).map((i) => i.id));
+  const r = await exec(C.cmdDraw, { rng, ...drawArgs() });
+  setGauge(0);
   if (r) {
-    const newIds = state.collection.items.filter((i) => i.seen && !seenBefore.has(i.id)).map((i) => i.id);
-    await playFx(r.effect, r.preNotice, newIds);
+    const got = [...r.gacha.results, ...r.gacha.rush].map((x) => x.prize);
+    const newIds = [...new Set(got)].filter((id) => !ownedBefore.has(id));
+    await playGacha(r.gacha, r.preNotice, newIds);
   }
   ui.busy = false;
 }
@@ -672,9 +951,40 @@ const ACTIONS = {
     ui.sheet = null;
     if (await exec(C.cmdRewardSpend, { amount, memo })) toast('記録した。罪悪感はいらない。');
   },
-  play: () => { fb.unlock(); ui.sheet = { kind: 'play' }; render(); },
+  play: () => { fb.unlock(); ui.tab = 'gacha'; ui.sheet = null; render(); window.scrollTo(0, 0); },
+  machine: (el) => { ui.machine = el.dataset.id; fb.haptic('click', P().hapticIntensity); render(); },
+  count: (el) => { ui.count = Number(el.dataset.v); fb.haptic('click', P().hapticIntensity); render(); },
+  dextab: (el) => { ui.dexTab = el.dataset.v; render(); },
+  equip: async (el) => {
+    const kind = el.dataset.kind, id = el.dataset.id || null;
+    if (await exec(C.cmdEquip, { kind, id })) {
+      toast(id ? `${kind === 'title' ? '称号を付けた' : 'テーマ色を変えた'}：${C.prizeOf(id).name}` : '外した');
+      if (!$fx.hidden) el.remove();
+    }
+  },
   veil: (el, e) => { if (e.target === el) { ui.sheet = null; render(); } },
-  'fx-close': () => { $fx.hidden = true; $fx.innerHTML = ''; fb.stop(); ui.sheet = null; render(); },
+  'veil-close': () => { ui.sheet = null; render(); },
+  'fx-close': () => { $fx.hidden = true; $fx.innerHTML = ''; $fx.className = 'fx'; fb.stop(); ui.sheet = null; render(); },
+  'fx-skip': () => { if (fxRun) fxRun.skip = true; fb.stop(); },
+  'fx-again': () => { $fx.innerHTML = ''; fb.unlock(); startDraw(); },
+  reset: () => { ui.sheet = { kind: 'reset', armed: false }; render(); },
+  'reset-go': async () => {
+    const sh = ui.sheet;
+    if (!sh.armed) {
+      sh.armed = true;
+      render();
+      clearTimeout(sh.t);
+      sh.t = setTimeout(() => { if (ui.sheet === sh) { sh.armed = false; render(); } }, 4000);
+      return;
+    }
+    try {
+      store = await store.reset();
+      Object.assign(ui, { tab: 'home', sheet: null, sos: false, machine: 'gem', count: 1, dexTab: 'item' });
+      await refresh();
+      window.scrollTo(0, 0);
+      toast('初期化した。最初からやり直せる。');
+    } catch (e) { toast(e.message, true); }
+  },
   save: async () => {
     try {
       const s = state.settings;
@@ -742,10 +1052,12 @@ setInterval(() => {
 // ── 起動 ────────────────────────────────────────────
 
 async function boot() {
+  document.body.insertAdjacentHTML('afterbegin', EMBLEM_DEFS);
   sizeGauge();
   window.addEventListener('resize', sizeGauge);
   store = BOOT ? new MemoryEventStore(BOOT.events ?? []) : await WebEventStore.open();
   await refresh();
+  if (store.wiped) toast('以前の記録を消した。ここから始める。');
   // 起動時の先告知（低確率。画面端が光るだけで、もらえるものは変わらない）
   if (!BOOT && state.initialized) {
     const pre = C.rollPreNotice(P(), rng);
@@ -753,8 +1065,12 @@ async function boot() {
   }
   if (BOOT) {
     window.__sotsu = {
-      fxFrame: (e, i) => { $fx.hidden = false; fxFrame(e, i); },
-      fxResult: (e, ids) => { $fx.hidden = false; fxResult(e, ids); },
+      // 演出を1コマずつ描く（g は cmdDraw の gacha。roll で作る）
+      roll: (machine = 'gem', count = 1, seed = 1, pity = 0) => C.rollGacha({ machineId: machine, count, params: P(), rng: C.seededRng(seed), pity }),
+      gFrame: (g, i, opts) => { $fx.hidden = false; return gFrame(g, i, opts); },
+      gRush: (g, k) => { $fx.hidden = false; gRush(g, k); },
+      gResult: (g, ids) => { $fx.hidden = false; gResult(g, ids); },
+      sheet: (s) => { ui.sheet = s; render(); },
       gauge: (x) => setGauge(x),
       edge: () => $edge.classList.add('lit'),
       state: () => state,

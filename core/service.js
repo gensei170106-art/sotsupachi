@@ -8,7 +8,8 @@ import { STAGES, effectParamsAt, rewardBpsAt, stageAt } from './tapering.js';
 import { computeSavings, projectGoalDate, projectionStart } from './savings.js';
 import { computeStats } from './stats.js';
 import { TRIGGER_IDS, activeTriggers, needsPaydayLock } from './triggers.js';
-import { collectionProgress, drawEffect, rollPreNotice } from './effects.js';
+import { collectionProgress, rollPreNotice } from './effects.js';
+import { MULTI, TENJO, inventoryOf, machineOf, pityOf, prizeOf, prizeProgress, rollGacha } from './gacha.js';
 import { makeEvent, sortEvents } from './events.js';
 
 export const SOS_REASONS = Object.freeze({
@@ -67,11 +68,20 @@ export function buildState(events, now = new Date()) {
   let earned = 0;
   for (const c of checkins) if (c.result === 'clean') earned += effectParamsAt(c.date, settings).tickets.checkin;
   for (const s of sessions) if (s.outcome === 'held') earned += effectParamsAt(s.date, settings).tickets.sosHeld;
-  const used = draws.filter((d) => !d.data.free).length;
+  const used = draws.filter((d) => !d.data.free).reduce((a, d) => a + (d.data.cost ?? 1), 0); // 以前の記録は1枚
   const freeUsed = activeSos ? draws.filter((d) => d.data.free && d.data.sosId === activeSos.id).length : 0;
 
   const mediaReportedAt = [...sessions].reverse().find((s) => s.reason === 'media')?.startedAt ?? null;
   const seen = draws.flatMap((d) => d.data.collectionIds ?? []);
+  const inventory = inventoryOf(draws);
+
+  // 装備（称号・テーマ色）。持っていないものは無視する
+  const equipped = { title: null, theme: null };
+  for (const e of sorted) {
+    if (e.type !== 'equip') continue;
+    const { kind, id } = e.data;
+    if (kind in equipped && (id === null || inventory.has(id))) equipped[kind] = id;
+  }
 
   return {
     ...base,
@@ -85,6 +95,9 @@ export function buildState(events, now = new Date()) {
     triggers: activeTriggers(now, settings, { mediaReportedAt }),
     paydayLock: needsPaydayLock(now, settings, locks),
     collection: collectionProgress(seen),
+    prizes: prizeProgress(inventory),
+    pity: { count: pityOf(draws), tenjo: TENJO },
+    equipped,
   };
 }
 
@@ -200,21 +213,46 @@ export function cmdLock(state, { items }, ctx = {}) {
 }
 
 /**
- * 抽選演出を1回回す。SOS 中は冷却のガス抜き用に無料枠を先に使い、それ以外はチケットを1枚使う。
- * @returns {{events: Array, effect: ReturnType<typeof drawEffect>, preNotice: object|null}}
+ * ガチャを回す。machine は台の id、count は 1 か 5（まとめ回し）。
+ * SOS 中は冷却のガス抜き用に、1枚の台の1回なら無料枠を先に使う。それ以外は台の枚数×回数のチケットを使う。
+ * @returns {{events: Array, gacha: ReturnType<typeof rollGacha>, effect: object, preNotice: object|null}}
  */
-export function cmdDraw(state, { rng = Math.random } = {}, ctx = {}) {
+export function cmdDraw(state, { rng = Math.random, machine = 'gem', count = 1 } = {}, ctx = {}) {
   requireInit(state);
   const p = state.params;
-  if (!p.lottery) throw new RangeError('卒業期なので抽選はありません。達成の記録はチェックインで届きます');
+  if (!p.lottery) throw new RangeError('卒業期なのでガチャは閉じています。達成の記録はチェックインで届きます');
+  const m = machineOf(machine);
+  if (!m) throw new RangeError(`台が見つかりません: ${machine}`);
+  if (count !== 1 && count !== MULTI) throw new RangeError(`回す回数は 1 か ${MULTI} です`);
   const sos = state.activeSos;
-  const free = !!sos && state.tickets.sosFreeLeft > 0;
-  if (!free && state.tickets.balance <= 0) throw new RangeError('チケットがありません。チェックインか SOS を耐えるともらえます');
+  const free = !!sos && state.tickets.sosFreeLeft > 0 && count === 1 && m.cost === 1;
+  const cost = m.cost * count;
+  if (!free && state.tickets.balance < cost) {
+    throw new RangeError(state.tickets.balance <= 0
+      ? 'チケットがありません。チェックインか SOS を耐えるともらえます'
+      : `チケットが足りません（${cost}枚いる・残り${state.tickets.balance}枚）`);
+  }
   const preNotice = rollPreNotice(p, rng);
-  const effect = drawEffect(p, rng);
-  const ids = [...effect.collectionIds, ...(preNotice ? [preNotice.collectionId] : [])];
-  const data = { free, sosId: free ? sos.id : null, final: effect.final, collectionIds: ids };
-  return { events: [makeEvent('draw', data, ctxOf(state, ctx))], effect, preNotice };
+  const g = rollGacha({ machineId: m.id, count, params: p, rng, pity: state.pity.count });
+  const ids = [...g.collectionIds, ...(preNotice ? [preNotice.collectionId] : [])];
+  const data = {
+    free, sosId: free ? sos.id : null, machine: m.id, count, cost: free ? 0 : cost,
+    results: g.results, rush: g.rush.map(({ prize, rarity }) => ({ prize, rarity })),
+    final: g.effect.stepColor, collectionIds: ids,
+  };
+  return { events: [makeEvent('draw', data, ctxOf(state, ctx))], gacha: g, effect: g.effect, preNotice };
+}
+
+/** 称号・テーマ色を付け替える。id が null なら外す */
+export function cmdEquip(state, { kind, id = null }, ctx = {}) {
+  requireInit(state);
+  if (kind !== 'title' && kind !== 'theme') throw new RangeError('付け替えられるのは称号とテーマ色です');
+  if (id !== null) {
+    const p = prizeOf(id);
+    if (!p || p.kind !== kind) throw new RangeError('その景品は付けられません');
+    if (!state.prizes.items.find((i) => i.id === id)?.owned) throw new RangeError('まだ持っていません');
+  }
+  return [makeEvent('equip', { kind, id }, lwwCtx(state, ctx))]; // 後から付け替えたほうが勝つ
 }
 
 /** SOS 画面に出すもの */

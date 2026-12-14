@@ -4,7 +4,7 @@
 // 取り込む順番が違っても、(at, id) で並べてから畳み込むので同じ状態になる（可換）。
 import { isDate, localDate } from './dates.js';
 
-export const EVENT_TYPES = Object.freeze(['config', 'checkin', 'reward_spend', 'sos_start', 'sos_end', 'lock', 'draw']);
+export const EVENT_TYPES = Object.freeze(['config', 'checkin', 'reward_spend', 'sos_start', 'sos_end', 'lock', 'draw', 'equip']);
 
 const newId = () => globalThis.crypto.randomUUID();
 
