@@ -354,6 +354,9 @@ function setScreen() {
     <h4>やめる理由</h4><div class="group">
       ${s.reasons.map((r, i) => `<div class="srow"><span>${esc(r)}</span><button class="del" data-act="reason-del" data-i="${i}">削除</button></div>`).join('') || '<div class="srow"><span style="color:var(--dim)">まだ無い</span></div>'}</div>
     <div class="inline-add"><input id="s-reason" placeholder="娘の学費を貯める" maxlength="60"><button data-act="reason-add">追加</button></div>
+    <h4>音</h4><div class="group">
+      <button class="rowi" data-act="silent-ok"><span>マナーモードでも音を出す</span><b style="margin-left:auto">${fb.silentOk ? 'オン' : 'オフ'}</b></button>
+      <button class="rowi" data-act="sound-test"><span>音を試す</span><span class="chev" style="margin-left:auto">›</span></button></div>
     <h4>データ</h4><div class="group">
       <button class="rowi" data-act="export-json"><span>バックアップを書き出す</span><span class="chev" style="margin-left:auto">›</span></button>
       <button class="rowi" data-act="export-csv"><span>CSV で書き出す</span><span class="chev" style="margin-left:auto">›</span></button>
@@ -411,6 +414,12 @@ function sheetHtml() {
       <button class="btn-plain" data-act="export-json">先にバックアップを書き出す</button>
       <button class="btn-danger ${sh.armed ? 'armed' : ''}" data-act="reset-go">${sh.armed ? 'もう一度押すと消える' : 'すべて消す'}</button>
       <button class="link" style="display:block;margin:10px auto 0" data-act="veil-close">やめる</button>`;
+  } else if (sh.kind === 'sound') {
+    const vol = P().soundVolume;
+    body = `<h2>音を試す</h2>
+      <p class="lead">${vol > 0 ? `いまの段階の音量（${Math.round(vol * 100)}%）で鳴らす。` : 'この段階では演出の音は鳴らない。'}${fb.silentOk ? 'マナーモードでも鳴る。' : 'マナーモードの間は鳴らない。'}</p>
+      <div class="picks">${SOUND_DEMOS.map(([k, l]) => `<button data-act="sound-try" data-v="${k}">${l}</button>`).join('')}</div>
+      <button class="link" style="display:block;margin:10px auto 0" data-act="veil-close">閉じる</button>`;
   } else if (sh.kind === 'went') {
     body = `<h2>0日には戻らない。</h2><p class="lead">${state.stats.successDays}日分の勝ちはそのまま残る。使った額だけ引く。</p>
       <div class="f"><span class="lbl">使った額</span><div class="yen-big"><span>¥</span><input id="w-loss" inputmode="numeric" placeholder="0" aria-label="使った額"></div></div>
@@ -491,6 +500,28 @@ const LEVEL_MSG = ['', 'チャンス', '大チャンス', '虹'];
 const REACH_HEAT = { normal: 0.3, super: 0.55, sp: 0.8, premium: 1 };
 const HOLD_LEVEL = { blue: 0, green: 1, red: 2, gold: 3, rainbow: 4 };
 let fxRun = null; // 再生中なら { skip: boolean }
+let fxSpin = null; // リールの回転音（ループ）
+let fxBgm = null; // RUSH 中の BGM（ループ）
+function spinOff() { fxSpin?.stop(); fxSpin = null; }
+function loopsOff() { spinOff(); fxBgm?.stop(); fxBgm = null; clearTimeout(demoTimer); }
+let demoTimer = 0;
+const SOUND_DEMOS = [
+  ['tenpai', 'テンパイ'], ['reach', 'SPリーチ'], ['cutin', '金カットイン'], ['revive', '復活'], ['crack', 'フリーズ'],
+  ['win2', '大当たり'], ['win3', '超大当たり'], ['win4', '極'], ['rush', 'RUSH'],
+];
+function soundDemo(k) {
+  const v = P().soundVolume;
+  loopsOff(); fb.hush();
+  if (k === 'reach') fb.sound('reach', v, { type: 'sp', ms: 4400 });
+  else if (k === 'cutin') fb.sound('cutin', v, 3);
+  else if (k.startsWith('win')) fb.sound('win', v, Number(k.slice(3)));
+  else if (k === 'rush') {
+    fxBgm = fb.loop('rush', v * 0.7);
+    let n = 0;
+    const pay = () => { fb.sound('payout', v, ++n); demoTimer = n < 5 ? setTimeout(pay, 1000) : setTimeout(loopsOff, 1000); };
+    pay();
+  } else fb.sound(k, v);
+}
 
 /** 待つ（スキップされたらすぐ戻る） */
 const fxWait = (ms) => new Promise((resolve) => {
@@ -667,7 +698,7 @@ async function slowSpin(g, target, ms) {
     if (fxRun?.skip) return;
     el.textContent = m.reel[(((target - (k - 1 - i)) % n) + n) % n];
     el.parentElement.parentElement.classList.remove('tk'); void el.offsetWidth; el.parentElement.parentElement.classList.add('tk');
-    fb.sound('tick', p.soundVolume * (0.5 + 0.5 * i / k));
+    fb.sound('tick', p.soundVolume * (0.5 + 0.5 * i / k), i / (k - 1));
     if (i > k - 5) fb.haptic('click', p.hapticIntensity * (0.5 + 0.5 * i / k));
     await fxWait(a + b * i * i);
   }
@@ -677,7 +708,8 @@ async function playStep(g, i) {
   const e = g.effect, s = e.steps[i], p = P(), v = p.soundVolume, h = p.hapticIntensity;
   if (s.kind === 'reach') {
     gFrame(g, i, { cutin: false });
-    fb.sound('reach', v);
+    spinOff();
+    fb.sound('reach', v, { type: s.type, ms: s.ms });
     fb.haptic('charge', h, { totalMs: Math.min(s.ms, 3000) });
     const cutAt = s.cutin ? s.ms * 0.4 : Infinity;
     const slow = slowSpin(g, s.glyph, s.ms);
@@ -698,16 +730,24 @@ async function playStep(g, i) {
   gFrame(g, i);
   switch (s.kind) {
     case 'hold': fb.sound('hold', v, HOLD_LEVEL[s.color]); fb.haptic('click', h); break;
-    case 'spin': fb.sound('spin', v, s.ms); fb.sound('step', v, C.COLORS.indexOf(s.color)); fb.haptic(C.COLORS.indexOf(s.color) >= 2 ? 'heartbeat' : 'click', h); if (s.group) fb.sound('group', v); break;
+    case 'spin':
+      if (!fxSpin) fxSpin = fb.loop('spin', v * 0.8);
+      fb.sound('step', v, C.COLORS.indexOf(s.color));
+      fb.haptic(C.COLORS.indexOf(s.color) >= 2 ? 'heartbeat' : 'click', h);
+      if (s.group) fb.sound('group', v);
+      break;
     case 'next': fb.sound('next', v, s.n); fb.haptic('click', h); break;
-    case 'stop': fb.sound('stop', v); fb.haptic('click', h); if (s.tenpai) setTimeout(() => fb.sound('tenpai', v), 120); break;
-    case 'fake_end': fb.sound('stop', v); fb.stop(); break;
-    case 'silence': case 'blackout': fb.stop(); break;
-    case 'revive': fb.sound('revival', v); fb.haptic('heartbeat', h); break;
-    case 'freeze': fb.stop(); break;
+    case 'stop': fb.sound('gako', v); fb.haptic('click', h); if (s.tenpai) setTimeout(() => fb.sound('tenpai', v), 120); break;
+    case 'fake_end': spinOff(); fb.stop(); fb.sound('gako', v); fb.sound('fakeEnd', v); break;
+    case 'silence': spinOff(); fb.stop(); break;
+    case 'blackout': spinOff(); fb.stop(); fb.sound('heartbeat', v); fb.haptic('heartbeat', h); break;
+    case 'revive': fb.sound('revive', v); fb.haptic('heartbeat', h); break;
+    case 'freeze': spinOff(); fb.stop(); fb.sound('rumble', v, s.ms * 0.7); break;
     default:
+      spinOff();
+      fb.sound('gako', v);
       if (s.win) { fb.sound('win', v, rankOf(s.rarity)); fb.haptic('heartbeat', h); }
-      else { fb.sound('stop', v); fb.sound('lose', v); }
+      else fb.sound('lose', v);
   }
   if (s.kind === 'freeze') {
     await fxWait(s.ms * 0.7);
@@ -733,13 +773,17 @@ async function playGacha(g, preNotice, newIds) {
   for (let i = 0; i < g.effect.steps.length && !fxRun.skip; i++) await playStep(g, i);
   if (g.rush.length && !fxRun.skip) {
     await fxWait(600);
+    if (!fxRun.skip) fxBgm = fb.loop('rush', p.soundVolume * 0.7);
     for (let k = 1; k <= g.rush.length && !fxRun.skip; k++) {
       gRush(g, k);
-      fb.sound('rush', p.soundVolume, k);
-      fb.haptic(rankOf(g.rush[k - 1].rarity) >= 3 ? 'heartbeat' : 'click', p.hapticIntensity);
-      await fxWait(rankOf(g.rush[k - 1].rarity) >= 3 ? 1500 : 1000);
+      const big = rankOf(g.rush[k - 1].rarity);
+      fb.sound('payout', p.soundVolume, k);
+      if (big >= 2) fb.sound('preNotice', p.soundVolume * 0.8);
+      fb.haptic(big >= 3 ? 'heartbeat' : 'click', p.hapticIntensity);
+      await fxWait(big >= 3 ? 1500 : 1000);
     }
   }
+  loopsOff();
   fxRun = null;
   gResult(g, newIds);
   const r = g.results[g.featured].rarity;
@@ -962,10 +1006,13 @@ const ACTIONS = {
       if (!$fx.hidden) el.remove();
     }
   },
-  veil: (el, e) => { if (e.target === el) { ui.sheet = null; render(); } },
-  'veil-close': () => { ui.sheet = null; render(); },
-  'fx-close': () => { $fx.hidden = true; $fx.innerHTML = ''; $fx.className = 'fx'; fb.stop(); ui.sheet = null; render(); },
-  'fx-skip': () => { if (fxRun) fxRun.skip = true; fb.stop(); },
+  veil: (el, e) => { if (e.target === el) ACTIONS['veil-close'](); },
+  'veil-close': () => { if (ui.sheet?.kind === 'sound') { loopsOff(); fb.hush(); } ui.sheet = null; render(); },
+  'silent-ok': () => { fb.setSilentOk(!fb.silentOk); render(); },
+  'sound-test': () => { ui.sheet = { kind: 'sound' }; render(); },
+  'sound-try': (el) => soundDemo(el.dataset.v),
+  'fx-close': () => { $fx.hidden = true; $fx.innerHTML = ''; $fx.className = 'fx'; loopsOff(); fb.stop(); ui.sheet = null; render(); },
+  'fx-skip': () => { if (fxRun) fxRun.skip = true; loopsOff(); fb.stop(); },
   'fx-again': () => { $fx.innerHTML = ''; fb.unlock(); startDraw(); },
   reset: () => { ui.sheet = { kind: 'reset', armed: false }; render(); },
   'reset-go': async () => {
