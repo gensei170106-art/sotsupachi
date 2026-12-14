@@ -1,7 +1,7 @@
 // 4大スリップトリガーの判定と、先回り通知の予定
 // ①給料日・ボーナス直後 ②仕事帰り・夕方以降 ③休日・予定がない日 は時刻と設定から判定する。
 // ④SNS・動画で新台情報を見た は端末から検出できないので、SOS やチェックインでの自己申告を使う。
-import { addDays, atLocal, compareDate, daysInMonth, diffDays, localDate, minutesOfDay, parseHM, splitDate, weekday, ymd } from './dates.js';
+import { addDays, atLocal, compareDate, daysInMonth, diffDays, localDate, minutesOfDay, parseHM, splitDate, weekday, ymd } from './dates.js?v=2c0e8f1e17';
 
 export const TRIGGERS = Object.freeze({
   payday: { label: '給料日・ボーナス直後', hint: '手元に引き出せる現金・余裕資金がある' },

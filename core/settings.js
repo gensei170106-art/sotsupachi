@@ -1,6 +1,6 @@
 // 初期設定（ドメインの既定値）と検証。画面や CLI から config イベントで変更する。
-import { isDate, parseHM } from './dates.js';
-import { assertYen } from './money.js';
+import { isDate, parseHM } from './dates.js?v=2c0e8f1e17';
+import { assertYen } from './money.js?v=2c0e8f1e17';
 
 export const DEFAULT_SETTINGS = Object.freeze({
   /** 引退を始めた日。init で今日が入る */

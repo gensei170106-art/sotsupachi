@@ -1,7 +1,7 @@
 // 代替ドーパミン演出の共通部品（乱数・先告知・演出の図鑑）
 // お金は一切動かない。ガチャの中身（台・景品・演出の組み立て）は gacha.js。
 // 乱数は外から渡す（テストでは種つきの乱数で同じ結果を再現する）。
-import { EFFECT_DEX } from './gacha.js';
+import { EFFECT_DEX } from './gacha.js?v=2c0e8f1e17';
 
 /** 種つき乱数（mulberry32）。0 以上 1 未満 */
 export function seededRng(seed) {

@@ -2,7 +2,7 @@
 // すべての記録は「ID つきの、あとから変えないイベント」として追加する。訂正も新しいイベントで上書きする。
 // 同期は ID の和集合を取るだけなので、同じイベントを何回取り込んでも結果は変わらない（冪等）。
 // 取り込む順番が違っても、(at, id) で並べてから畳み込むので同じ状態になる（可換）。
-import { isDate, localDate } from './dates.js';
+import { isDate, localDate } from './dates.js?v=2c0e8f1e17';
 
 export const EVENT_TYPES = Object.freeze(['config', 'checkin', 'reward_spend', 'sos_start', 'sos_end', 'lock', 'draw', 'equip']);
 

@@ -1,7 +1,7 @@
 // 「0日リセットなし」の集計
 // 通算成功率（成功した日 ÷ 記録した日）を主役にする。連続日数も出すが、スリップしても通算の数字は消えない。
-import { addDays, compareDate, diffDays } from './dates.js';
-import { percent } from './money.js';
+import { addDays, compareDate, diffDays } from './dates.js?v=2c0e8f1e17';
+import { percent } from './money.js?v=2c0e8f1e17';
 
 /**
  * @param {Array<{date:string,result:'clean'|'slip'}>} checkins 1日1件（日付順でなくてよい）

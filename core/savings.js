@@ -1,10 +1,10 @@
 // 仮想貯蓄・ご褒美予算・30万円達成予定日の計算
 // 成功した日（行かなかった日）ごとに日割り額を「守れた額」として積み、その日の段階の割合をご褒美予算へ、残りを貯蓄へ回す。
 // スリップした日は、その日の損失額だけを貯蓄から引く。これまでの積み上げはゼロにしない。
-import { addDays, compareDate } from './dates.js';
-import { applyBps, percent } from './money.js';
-import { rewardBpsAt } from './tapering.js';
-import { dailyAvoided } from './settings.js';
+import { addDays, compareDate } from './dates.js?v=2c0e8f1e17';
+import { applyBps, percent } from './money.js?v=2c0e8f1e17';
+import { rewardBpsAt } from './tapering.js?v=2c0e8f1e17';
+import { dailyAvoided } from './settings.js?v=2c0e8f1e17';
 
 /**
  * @param {Array<{date:string,result:'clean'|'slip',loss?:number,daily?:number}>} checkins 日付順・1日1件

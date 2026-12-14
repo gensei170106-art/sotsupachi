@@ -1,7 +1,7 @@
 // 段階的刺激漸減（テーパリング）エンジン
 // 経過週数（または手動指定）から段階を決め、ご褒美予算の割合と演出パラメータを返す。
 // 演出パラメータは段階の中でも週ごとに少しずつ下げ、段階が変わるところで一段下げる。
-import { diffDays } from './dates.js';
+import { diffDays } from './dates.js?v=2c0e8f1e17';
 
 export const STAGES = Object.freeze({
   1: { name: '導入期', stimulus: '高', summary: '代替の演出を高頻度で出し、ご褒美予算を多めにして離脱症状を和らげる' },

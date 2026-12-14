@@ -2,8 +2,8 @@
 // - Android アプリ（WebView）: window.SotsuPachiNative.vibrate(JSON) → VibrationEffect.createWaveform
 // - Android の Chrome: navigator.vibrate（強弱は出せないので、弱い区間は休みにする）
 // - iPhone: Web からは Core Haptics を呼べない。iOS 18 以降の「スイッチ部品」を切り替えたときの軽いクリック感で代用する
-import { patternFor, toAndroidWaveform } from '../core/index.js';
-import { SoundEngine, play, startLoop } from './sound.js';
+import { patternFor, toAndroidWaveform } from '../core/index.js?v=2c0e8f1e17';
+import { SoundEngine, play, startLoop } from './sound.js?v=2c0e8f1e17';
 
 export function createFeedback() {
   let ctx = null;

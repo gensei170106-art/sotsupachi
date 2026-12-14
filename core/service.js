@@ -1,16 +1,16 @@
 // アプリケーション層
 // buildState: イベント列 → いまの状態（画面・CLI が表示するものすべて）
 // cmd*: 入力を検証して、追加すべきイベントを返す（保存はしない。保存はストレージ側の仕事）
-import { compareDate, isDate, localDate, weekday } from './dates.js';
-import { applyBps, assertYen } from './money.js';
-import { dailyAvoided, isSettingKey, validateSettings, withDefaults } from './settings.js';
-import { STAGES, effectParamsAt, rewardBpsAt, stageAt } from './tapering.js';
-import { computeSavings, projectGoalDate, projectionStart } from './savings.js';
-import { computeStats } from './stats.js';
-import { TRIGGER_IDS, activeTriggers, needsPaydayLock } from './triggers.js';
-import { collectionProgress, rollPreNotice } from './effects.js';
-import { MULTI, TENJO, inventoryOf, machineOf, pityOf, prizeOf, prizeProgress, rollGacha } from './gacha.js';
-import { makeEvent, sortEvents } from './events.js';
+import { compareDate, isDate, localDate, weekday } from './dates.js?v=2c0e8f1e17';
+import { applyBps, assertYen } from './money.js?v=2c0e8f1e17';
+import { dailyAvoided, isSettingKey, validateSettings, withDefaults } from './settings.js?v=2c0e8f1e17';
+import { STAGES, effectParamsAt, rewardBpsAt, stageAt } from './tapering.js?v=2c0e8f1e17';
+import { computeSavings, projectGoalDate, projectionStart } from './savings.js?v=2c0e8f1e17';
+import { computeStats } from './stats.js?v=2c0e8f1e17';
+import { TRIGGER_IDS, activeTriggers, needsPaydayLock } from './triggers.js?v=2c0e8f1e17';
+import { collectionProgress, rollPreNotice } from './effects.js?v=2c0e8f1e17';
+import { MULTI, TENJO, inventoryOf, machineOf, pityOf, prizeOf, prizeProgress, rollGacha } from './gacha.js?v=2c0e8f1e17';
+import { makeEvent, sortEvents } from './events.js?v=2c0e8f1e17';
 
 export const SOS_REASONS = Object.freeze({
   media: '新台情報・実践動画を見た',

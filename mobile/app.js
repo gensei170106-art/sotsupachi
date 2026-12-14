@@ -1,8 +1,8 @@
 // 卒パチ モバイル画面（薄い UI アダプタ）。計算と判断はすべて core に任せ、ここは表示と操作だけ。
-import * as C from '../core/index.js';
-import { toBackupJson, parseBackupJson, checkinsCsv } from '../storage/backup.js';
-import { WebEventStore, MemoryEventStore } from './web-store.js';
-import { createFeedback } from './feedback.js';
+import * as C from '../core/index.js?v=2c0e8f1e17';
+import { toBackupJson, parseBackupJson, checkinsCsv } from '../storage/backup.js?v=2c0e8f1e17';
+import { WebEventStore, MemoryEventStore } from './web-store.js?v=2c0e8f1e17';
+import { createFeedback } from './feedback.js?v=2c0e8f1e17';
 
 // 画面確認用の起動設定（スクリーンショットのときだけ入る。普段は null）
 const BOOT = window.__SOTSU_BOOT__ ?? null;
@@ -369,6 +369,7 @@ function setScreen() {
       <button class="rowi" data-act="import"><span>バックアップを取り込む</span><span class="chev" style="margin-left:auto">›</span></button>
       <button class="rowi danger" data-act="reset"><span>データを初期化</span><span class="chev" style="margin-left:auto">›</span></button></div>
     <p class="lead" style="font-size:12px;margin-top:12px">端末の中では暗号化している。書き出したファイルは暗号化されない。</p>
+    <p class="lead" style="font-size:11px;margin-top:4px;color:var(--dim)">版 ${esc(window.__SOTSU_V ?? '開発版')}${state.testFree ? ` ・ ${testNote()}` : ''}</p>
     <input type="file" id="s-file" accept="application/json,.json" hidden>
   </main>`;
 }

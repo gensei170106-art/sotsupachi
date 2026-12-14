@@ -1,7 +1,7 @@
 // バックアップ（JSON）と表計算用の書き出し（CSV）
 // JSON はイベントをそのまま入れるので、取り込み直しても、別の端末に入れても同じ状態に戻る（重複しない）。
-import { validateEvent, sortEvents } from '../core/events.js';
-import { TRIGGERS } from '../core/triggers.js';
+import { validateEvent, sortEvents } from '../core/events.js?v=2c0e8f1e17';
+import { TRIGGERS } from '../core/triggers.js?v=2c0e8f1e17';
 
 export const BACKUP_FORMAT = 'sotsupachi-backup';
 

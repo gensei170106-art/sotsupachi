@@ -12,7 +12,7 @@
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="mobile/app.css">
+<link rel="stylesheet" href="mobile/app.css?v=2c0e8f1e17">
 </head>
 <body>
 <div id="app" aria-live="polite"></div>
@@ -20,6 +20,24 @@
 <svg id="gauge" hidden aria-hidden="true"><path class="trk" data-side="l"/><path class="trk" data-side="r"/><path class="tick" data-side="l" pathLength="100"/><path class="tick" data-side="r" pathLength="100"/><path class="bar" data-side="l" pathLength="100"/><path class="bar" data-side="r" pathLength="100"/></svg>
 <div id="edge" aria-hidden="true"></div>
 <div id="toast" role="status"></div>
-<script type="module" src="mobile/app.js"></script>
+<script>
+(function () {
+  var v = '2c0e8f1e17', cur = null;
+  function latest() { return fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) { return j.v || v; }); }
+  function start(x) {
+    cur = x; window.__SOTSU_V = x;
+    if (x !== v) { var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'mobile/app.css?v=' + x; document.head.appendChild(l); }
+    var s = document.createElement('script'); s.type = 'module'; s.src = 'mobile/app.js?v=' + x; document.body.appendChild(s);
+  }
+  latest().then(start, function () { start(v); });
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState !== 'visible' || !cur) return;
+    latest().then(function (x) {
+      var busy = !document.getElementById('fx').hidden || document.querySelector('.veil');
+      if (x !== cur && !busy) location.reload();
+    }, function () {});
+  });
+})();
+</script>
 </body>
 </html>
